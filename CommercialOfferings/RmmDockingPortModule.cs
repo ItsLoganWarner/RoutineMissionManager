@@ -16,6 +16,7 @@ namespace CommercialOfferings
         private bool _registrationAllowed = false;
         private bool _trackingAllowed = false;
         private bool _retrievalTrackingAllowed = false;
+        private bool _transferTrackingAllowed = false;
 
 
         public bool _refreshedRequired = true;
@@ -94,6 +95,23 @@ namespace CommercialOfferings
                 }
             }
 
+            if (vessel.situation == Vessel.Situations.ORBITING && RmmUtil.AllowedBody(vessel.mainBody.name) && _transferTrackingEnabled && RmmUtil.IsDocked(vessel, part))
+            {
+                if (!_transferTrackingAllowed)
+                {
+                    _transferTrackingAllowed = true;
+                    _refreshedRequired = true;
+                }
+            }
+            else
+            {
+                if (_transferTrackingAllowed)
+                {
+                    _transferTrackingAllowed = false;
+                    _refreshedRequired = true;
+                }
+            }
+
             if (_refreshedRequired)
             {
                 RefreshModule();
@@ -132,6 +150,15 @@ namespace CommercialOfferings
             else
             {
                 Events["retrievalTracking"].guiActive = false;
+            }
+
+            if (_transferTrackingAllowed)
+            {
+                Events["transferTracking"].guiActive = true;
+            }
+            else
+            {
+                Events["transferTracking"].guiActive = false;
             }
 
             if (String.IsNullOrEmpty(Name))
@@ -188,6 +215,20 @@ namespace CommercialOfferings
         }
         private bool _retrievalTrackingEnabled = false;
 
+        public bool TransferTrackingEnabled
+        {
+            get
+            {
+                return _transferTrackingEnabled;
+            }
+            set
+            {
+                _transferTrackingEnabled = value;
+                _refreshedRequired = true;
+            }
+        }
+        private bool _transferTrackingEnabled = false;
+
         [KSPEvent(name = "register", isDefault = false, guiActive = true, guiName = "Register Docking Port")]
         public void register()
         {
@@ -214,6 +255,12 @@ namespace CommercialOfferings
         public void retrievalTracking()
         {
             RmmMonoBehaviour.Instance.CreateRetrievalTracking(part);
+        }
+
+        [KSPEvent(name = "transferTracking", isDefault = false, guiActive = true, guiName = "Start Transfer Tracking")]
+        public void transferTracking()
+        {
+            RmmMonoBehaviour.Instance.CreateTransferTracking(part);
         }
 
         public void SetOnFixedUpdateCallback(Action onFixedUpdateCallback)
@@ -282,6 +329,18 @@ namespace CommercialOfferings
                 if (rmmDockingPortModule != null)
                 {
                     rmmDockingPortModule.RetrievalTrackingEnabled = enable;
+                }
+            }
+        }
+
+        public static void SetEnableTransferTracking(Vessel vessel, bool enable)
+        {
+            foreach (Part p in vessel.parts)
+            {
+                var rmmDockingPortModule = p.Modules.OfType<RmmDockingPortModule>().FirstOrDefault();
+                if (rmmDockingPortModule != null)
+                {
+                    rmmDockingPortModule.TransferTrackingEnabled = enable;
                 }
             }
         }

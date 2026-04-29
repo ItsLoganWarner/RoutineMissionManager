@@ -345,8 +345,33 @@ namespace CommercialOfferings
                         }
                     }
 
+                    // check for arrival (transfer mission)
+                    if (_mission.Info.Type == 40)
+                    {
+                        if (vessel.situation == Vessel.Situations.ORBITING && RmmUtil.AllowedBody(vessel.mainBody.name))
+                        {
+                            foreach (Part p in vessel.parts)
+                            {
+                                if (Mission.PartIsMissionPart(p, _mission.Departure.Parts))
+                                {
+                                    ModuleDockingNode dockingModule = p.Modules.OfType<ModuleDockingNode>().FirstOrDefault();
+                                    if (dockingModule != null)
+                                    {
+                                        Part dockedPart = RmmUtil.GetDockedPart(vessel, p);
+                                        if (dockedPart != null && !Mission.PartIsMissionPart(dockedPart, _mission.Departure.Parts))
+                                        {
+                                            trackArrival(p);
+                                            return;
+                                        }
+                                    }
+                                }
+
+                            }
+                        }
+                    }
+
                     // make snapshot of vessel
-                    if (_mission.Info.Type == 10 || _mission.Info.Type == 30)
+                    if (_mission.Info.Type == 10 || _mission.Info.Type == 30 || _mission.Info.Type == 40)
                     {
                         if (vessel.situation == Vessel.Situations.ORBITING && RmmUtil.AllowedBody(vessel.mainBody.name))
                         {
@@ -369,7 +394,7 @@ namespace CommercialOfferings
                     }
 
                     // check for landing
-                    if (_mission.Info.Type == 10 || _mission.Info.Type == 20 || _mission.Info.Type == 30)
+                    if (_mission.Info.Type == 10 || _mission.Info.Type == 20 || _mission.Info.Type == 30 || _mission.Info.Type == 40)
                     {
                         if ((vessel.situation == Vessel.Situations.LANDED || vessel.situation == Vessel.Situations.SPLASHED) && RmmUtil.HomeBody(vessel.mainBody.name))
                         {
@@ -682,6 +707,21 @@ namespace CommercialOfferings
             _partModule.nextLogicTime = Planetarium.GetUniversalTime();
         }
 
+        public void StartTransferMission(string name, Part dockingPort)
+        {
+            trackStrName = name;
+            _mission = Mission.NewMission(RmmUtil.Rand.Next(1000000, 9999999).ToString(), 40, trackStrName);
+            trackMissionId = _mission.MissionId;
+
+            trackPort = dockingPort.flightID;
+
+            trackingActive = false;
+            SetThisPortPrimary();
+            trackingStatus = "Departure";
+
+            _partModule.nextLogicTime = Planetarium.GetUniversalTime();
+        }
+
         private void trackLaunch()
         {
             MissionLaunch launch = new MissionLaunch
@@ -764,8 +804,8 @@ namespace CommercialOfferings
                 Parts = MissionPart.GetMissionPartList(RmmUtil.GetDockedParts(vessel, dockedPort))
             };
 
-            // For retrieval missions, also capture resources at arrival
-            if (_mission.Info.Type == 30)
+            // For retrieval and transfer missions, also capture resources at arrival
+            if (_mission.Info.Type == 30 || _mission.Info.Type == 40)
             {
                 arrival.Resources = MissionResource.GetMissionResourceList(RmmUtil.GetDockedParts(vessel, dockedPort));
             }

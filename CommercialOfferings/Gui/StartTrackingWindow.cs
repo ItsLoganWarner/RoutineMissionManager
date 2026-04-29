@@ -56,7 +56,7 @@ namespace CommercialOfferings.Gui
             trackStrName = GUILayout.TextField(trackStrName, 20, RmmStyle.Instance.TextFieldStyle, GUILayout.Width(200));
             GUILayout.EndHorizontal();
 
-            if (_type != 20 && _type != 30)
+            if (_type != 20 && _type != 30 && _type != 40)
             {
                 GUILayout.BeginHorizontal();
                 GUILayout.Label("Vessel:", RmmStyle.Instance.LabelStyle, GUILayout.Width(100));
@@ -64,7 +64,7 @@ namespace CommercialOfferings.Gui
                 GUILayout.EndHorizontal();
             }
 
-            if (_type != 20 && _type != 30)
+            if (_type != 20 && _type != 30 && _type != 40)
             {
                 GUILayout.BeginHorizontal();
                 GUILayout.Label("Price:", RmmStyle.Instance.LabelStyle, GUILayout.Width(100));

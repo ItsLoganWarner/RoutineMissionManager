@@ -203,6 +203,10 @@ namespace CommercialOfferings
                 {
                     tracking.StartRetrievalMission(name, _startDockingPort);
                 }
+                else if (_startTrackingWindow != null && _startTrackingWindow.Type == 40)
+                {
+                    tracking.StartTransferMission(name, _startDockingPort);
+                }
                 else
                 {
                     tracking.StartDepartMission(name, _startDockingPort);
@@ -246,6 +250,14 @@ namespace CommercialOfferings
         public void CreateRetrievalTracking(Part dockingPort)
         {
             _startTrackingWindow = new StartTrackingWindow(this, 30);
+            WindowManager.Open(_startTrackingWindow);
+            _startTrackingVessel = null;
+            _startDockingPort = dockingPort;
+        }
+
+        public void CreateTransferTracking(Part dockingPort)
+        {
+            _startTrackingWindow = new StartTrackingWindow(this, 40);
             WindowManager.Open(_startTrackingWindow);
             _startTrackingVessel = null;
             _startDockingPort = dockingPort;
@@ -305,6 +317,9 @@ namespace CommercialOfferings
                     case 30:
                         missionItem.ValidCheckList = RoutineMission.RoutineMissionValid<RoutineRetrievalMission>(mission);
                         break;
+                    case 40:
+                        missionItem.ValidCheckList = RoutineMission.RoutineMissionValid<RoutineTransferMission>(mission);
+                        break;
                     default:
                         continue;
                 }
@@ -357,6 +372,9 @@ namespace CommercialOfferings
                     break;
                 case 30:
                     _trackingDetailWindow.ValidCheckList = RoutineMission.RoutineMissionValid<RoutineRetrievalMission>(trackingMission);
+                    break;
+                case 40:
+                    _trackingDetailWindow.ValidCheckList = RoutineMission.RoutineMissionValid<RoutineTransferMission>(trackingMission);
                     break;
             }
         }

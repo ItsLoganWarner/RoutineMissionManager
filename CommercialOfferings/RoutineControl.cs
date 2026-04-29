@@ -19,10 +19,12 @@ namespace CommercialOfferings
         private List<RoutineArrivalMission> _routineArrivalMissions = null;
         private List<RoutineDepartureMission> _routineDepartureMissions = null;
         private List<RoutineRetrievalMission> _routineRetrievalMissions = null;
+        private List<RoutineTransferMission> _routineTransferMissions = null;
 
         private ArrivalWorker _arrivalWorker = null;
         private DepartureWorker _departureWorker = null;
         private RetrievalWorker _retrievalWorker = null;
+        private TransferWorker _transferWorker = null;
 
         public void OnUpdate()
         {
@@ -39,6 +41,9 @@ namespace CommercialOfferings
             HandleRoutineRetrievalOverviewWindow();
             HandleRoutineRetrievalDetailWindow();
 
+            HandleRoutineTransferOverviewWindow();
+            HandleRoutineTransferDetailWindow();
+
             HandleCrewSelectionWindow();
             HandleDockingPortSelectionWindow();
 
@@ -53,9 +58,11 @@ namespace CommercialOfferings
             if (_routineArrivalMissions == null) { LoadRoutineArrivalMissions(); }
             if (_routineDepartureMissions == null) { LoadRoutineDepartureMissions(); }
             if (_routineRetrievalMissions == null) { LoadRoutineRetrievalMissions(); }
+            if (_routineTransferMissions == null) { LoadRoutineTransferMissions(); }
             HandleRoutineArrivals();
             HandleRoutineDepartures();
             HandleRoutineRetrievals();
+            HandleRoutineTransfers();
         }
 
         private void HandleRoutineArrivals()
@@ -201,6 +208,66 @@ namespace CommercialOfferings
                     }
                     _routineRetrievalMissions = null;
                     _retrievalWorker = null;
+                }
+            }
+        }
+
+        private void HandleRoutineTransfers()
+        {
+            if (!HighLogic.LoadedSceneIsFlight) { return; }
+            if (FlightGlobals.ActiveVessel.packed || !FlightGlobals.ActiveVessel.loaded) { return; }
+
+            if (_transferWorker == null)
+            {
+                foreach (RoutineTransferMission mission in _routineTransferMissions)
+                {
+                    // arrival phase
+                    if (mission.ArrivalTime > 0 && mission.ArrivalTime < Planetarium.GetUniversalTime() &&
+                        RmmUtil.PartExistsInVessel(FlightGlobals.ActiveVessel, mission.flightIdArrivalDockPart))
+                    {
+                        if (!SkyClear(FlightGlobals.ActiveVessel))
+                        {
+                            mission.ArrivalTime += 600;
+                            mission.OrderRoutineMission();
+                            ScreenMessages.PostScreenMessage("mission " + mission.Name + " delayed-LOCAL TRAFFIC", 4, ScreenMessageStyle.UPPER_CENTER);
+                            continue;
+                        }
+                        _transferWorker = new TransferWorker();
+                        _transferWorker.StartTransferArrival(mission, FlightGlobals.ActiveVessel);
+                        return;
+                    }
+
+                    // departure phase
+                    if (mission.DepartureTime < Planetarium.GetUniversalTime() && mission.ArrivalTime == 0 &&
+                        RmmUtil.PartExistsInVessel(FlightGlobals.ActiveVessel, mission.flightIdDepartureDockPart) &&
+                        mission.Allowed(FlightGlobals.ActiveVessel).CheckSuccess)
+                    {
+                        if (!SkyClear(FlightGlobals.ActiveVessel))
+                        {
+                            mission.DepartureTime += 600;
+                            ScreenMessages.PostScreenMessage("mission " + mission.Name + " delayed-LOCAL TRAFFIC", 4, ScreenMessageStyle.UPPER_CENTER);
+                            continue;
+                        }
+                        _transferWorker = new TransferWorker();
+                        _transferWorker.StartTransfer(mission, FlightGlobals.ActiveVessel);
+                        return;
+                    }
+                }
+            }
+            else
+            {
+                if (_transferWorker.CompleteTransfer)
+                {
+                    return;
+                }
+                else
+                {
+                    if (_transferWorker.Mission.ArrivalTime <= 0 || _transferWorker.ArrivalCompleted)
+                    {
+                        RmmScenario.Instance.SetOrderedMission(_transferWorker.Mission.OrderId, null, 0, null);
+                    }
+                    _routineTransferMissions = null;
+                    _transferWorker = null;
                 }
             }
         }
@@ -820,6 +887,292 @@ namespace CommercialOfferings
         #endregion Routine Retrieval Detail
 
 
+        #region Routine Transfer Overview
+
+        private static RoutineTransferOverviewWindow _routineTransferOverviewWindow = null;
+
+        private void HandleRoutineTransferOverviewWindow()
+        {
+            if (_routineTransferOverviewWindow == null) { return; }
+            if (!WindowManager.IsOpen(_routineTransferOverviewWindow))
+            {
+                CancelRoutineTransferOverview();
+                return;
+            }
+
+        }
+
+        public void CancelRoutineTransferOverview()
+        {
+            if (_routineTransferOverviewWindow != null)
+            {
+                WindowManager.Close(_routineTransferOverviewWindow);
+                _routineTransferOverviewWindow = null;
+            }
+        }
+
+        public void RoutineTransferOverview(IWindow parent = null)
+        {
+            _missions = Mission.LoadMissions();
+            CancelRoutineTransferOverview();
+            _routineTransferOverviewWindow = new RoutineTransferOverviewWindow(this);
+            WindowManager.Open(_routineTransferOverviewWindow, parent: parent);
+
+            RefreshRoutineTransferOverview();
+        }
+
+        public void RefreshRoutineTransferOverview()
+        {
+            if (_routineTransferOverviewWindow == null) { return; }
+
+            List<RoutineTransferMission> routineTransferMissions = new List<RoutineTransferMission>();
+            foreach (Mission mission in _missions)
+            {
+                if (mission.Info == null) { continue; }
+                if (mission.Info.Type != 40) { continue; }
+                var locationRoutineTransferMission = RoutineMission.AssemblePotentialRoutineMission<RoutineTransferMission>(mission);
+                if (locationRoutineTransferMission == null) { continue; }
+                if (!locationRoutineTransferMission.AllowedLocation(FlightGlobals.ActiveVessel).CheckSuccess) { continue; }
+                foreach (Part part in FlightGlobals.ActiveVessel.parts)
+                {
+                    string name = RmmScenario.Instance.GetRegisteredDockingPort(part.flightID);
+                    if (!String.IsNullOrEmpty(name))
+                    {
+                        Part dockedPart = RmmUtil.GetDockedPart(FlightGlobals.ActiveVessel, part);
+                        if (dockedPart != null)
+                        {
+                            var routineTransferMission = RoutineMission.AssemblePotentialRoutineMission<RoutineTransferMission>(mission);
+                            routineTransferMission.flightIdDepartureDockPart = part.flightID;
+                            var check = routineTransferMission.AllowedVessel(FlightGlobals.ActiveVessel);
+                            if (!check.CheckSuccess) { continue; }
+                            routineTransferMissions.Add(routineTransferMission);
+                        }
+                    }
+                }
+            }
+            _routineTransferOverviewWindow.RoutineTransferMissions = routineTransferMissions;
+        }
+
+        #endregion Routine Transfer Overview
+
+        #region Routine Transfer Detail
+
+        private static RoutineTransferDetailWindow _routineTransferDetailWindow = null;
+
+        private void HandleRoutineTransferDetailWindow()
+        {
+            if (_routineTransferDetailWindow == null) { return; }
+            if (!WindowManager.IsOpen(_routineTransferDetailWindow))
+            {
+                CancelRoutineTransferDetail();
+                return;
+            }
+
+            if (_routineTransferDetailWindow.DepartureParts == null || _routineTransferDetailWindow.RoutineTransferMission == null) { return; }
+
+            _routineTransferDetailWindow.CrewCount = RmmUtil.CrewCount(_routineTransferDetailWindow.DepartureParts);
+
+            List<RoutineTransferDetailWindow.ResourceItem> resources = new List<RoutineTransferDetailWindow.ResourceItem>();
+            foreach (String propellant in _routineTransferDetailWindow.RoutineTransferMission.Propellants)
+            {
+                foreach (MissionResource missionResource in _routineTransferDetailWindow.RoutineTransferMission.Resources)
+                {
+                    if (missionResource.Name == propellant)
+                    {
+                        double requiredAmount = missionResource.Amount;
+                        var mission = _routineTransferDetailWindow.RoutineTransferMission;
+                        if (mission != null)
+                        {
+                            double consumed = mission.GetPropellantConsumedAmount(missionResource.Name);
+                            requiredAmount = consumed;
+                        }
+
+                        RoutineTransferDetailWindow.ResourceItem resourceItem = new RoutineTransferDetailWindow.ResourceItem
+                        {
+                            Name = missionResource.Name,
+                            RequiredAmount = requiredAmount,
+                            CurrentAmount = RmmUtil.ReadResource(_routineTransferDetailWindow.DepartureParts, missionResource.Name),
+                        };
+                        resources.Add(resourceItem);
+                    }
+                }
+            }
+            _routineTransferDetailWindow.Resources = resources;
+
+            List<RoutineTransferDetailWindow.CargoItem> cargoDelivered = new List<RoutineTransferDetailWindow.CargoItem>();
+            var transferMission = _routineTransferDetailWindow.RoutineTransferMission;
+            if (transferMission != null && transferMission.ArrivalResources != null)
+            {
+                foreach (MissionResource arrivalResource in transferMission.ArrivalResources)
+                {
+                    if (transferMission.Propellants.Contains(arrivalResource.Name)) { continue; }
+                    if (arrivalResource.Name == "ElectricCharge") { continue; }
+
+                    double departureAmount = 0;
+                    foreach (MissionResource depResource in transferMission.Resources)
+                    {
+                        if (depResource.Name == arrivalResource.Name) { departureAmount = depResource.Amount; break; }
+                    }
+
+                    double gained = arrivalResource.Amount - departureAmount;
+                    if (gained > 0.01)
+                    {
+                        cargoDelivered.Add(new RoutineTransferDetailWindow.CargoItem
+                        {
+                            Name = arrivalResource.Name,
+                            Amount = gained,
+                        });
+                    }
+                }
+            }
+            _routineTransferDetailWindow.CargoDelivered = cargoDelivered;
+        }
+
+        public void CancelRoutineTransferDetail()
+        {
+            if (_routineTransferDetailWindow != null)
+            {
+                WindowManager.Close(_routineTransferDetailWindow);
+                _routineTransferDetailWindow = null;
+            }
+        }
+
+        public void RoutineTransferDetail(string missionId, uint flightIdDepartureDockPart, IWindow parent = null)
+        {
+            CancelRoutineTransferDetail();
+            _routineTransferDetailWindow = new RoutineTransferDetailWindow(this);
+            WindowManager.Open(_routineTransferDetailWindow, parent: parent);
+
+            RoutineTransferMission routineTransferMission = null;
+            foreach (Mission mission in _missions)
+            {
+                if (mission.Info == null) { continue; }
+                if (mission.Info.Type != 40) { continue; }
+                if (mission.MissionId == missionId)
+                {
+                    routineTransferMission = RoutineMission.AssemblePotentialRoutineMission<RoutineTransferMission>(mission);
+                    routineTransferMission.flightIdDepartureDockPart = flightIdDepartureDockPart;
+                    if (!routineTransferMission.AllowedVessel(FlightGlobals.ActiveVessel).CheckSuccess) { continue; }
+                }
+            }
+            _routineTransferDetailWindow.RoutineTransferMission = routineTransferMission;
+            _routineTransferDetailWindow.DepartureParts = RmmUtil.GetDockedParts(FlightGlobals.ActiveVessel, RmmUtil.GetDockedPart(FlightGlobals.ActiveVessel, RmmUtil.GetVesselPart(FlightGlobals.ActiveVessel, flightIdDepartureDockPart)));
+        }
+
+        public void RoutineTransferDetail(RoutineTransferMission routineTransferMission, IWindow parent = null)
+        {
+            CancelRoutineTransferDetail();
+            _routineTransferDetailWindow = new RoutineTransferDetailWindow(this);
+            WindowManager.Open(_routineTransferDetailWindow, parent: parent);
+
+            _routineTransferDetailWindow.RoutineTransferMission = routineTransferMission;
+        }
+
+        public CheckList OrderTransferMissionAllowed()
+        {
+            var checkList = new CheckList();
+
+            checkList.Check(_routineTransferDetailWindow != null, "no window is open");
+            if (!checkList.CheckSuccess) { return checkList; }
+
+            checkList.Check(_routineTransferDetailWindow.RoutineTransferMission != null, "no mission selected");
+            if (!checkList.CheckSuccess) { return checkList; }
+
+            checkList.Check(_routineTransferDetailWindow.RoutineTransferMission.flightIdArrivalDockPart != 0, "no arrival port selected");
+            if (!checkList.CheckSuccess) { return checkList; }
+
+            checkList.Check(_routineTransferDetailWindow.RoutineTransferMission.Allowed(FlightGlobals.ActiveVessel), "order not allowed");
+
+            if (HighLogic.CurrentGame.Mode == Game.Modes.CAREER)
+            {
+                checkList.Check(Funding.Instance.Funds > _routineTransferDetailWindow.RoutineTransferMission.Price, "insufficient funds");
+            }
+
+            return checkList;
+        }
+
+        public void OrderTransferMission()
+        {
+            if (_routineTransferDetailWindow == null) { return; }
+
+            if (_routineTransferDetailWindow.RoutineTransferMission != null)
+            {
+                var mission = _routineTransferDetailWindow.RoutineTransferMission;
+
+                mission.DepartureTime = Planetarium.GetUniversalTime();
+                mission.ArrivalTime = 0;
+                mission.CrewCount = mission.MinimumCrew;
+
+                if (HighLogic.CurrentGame.Mode == Game.Modes.CAREER)
+                {
+                    Funding.Instance.AddFunds(-mission.Price, TransactionReasons.VesselRollout);
+                }
+
+                mission.OrderRoutineMission();
+
+                _routineTransferMissions = null;
+            }
+        }
+
+        public void CancelTransferMission()
+        {
+            if (_routineTransferDetailWindow == null) { return; }
+
+            if (_routineTransferDetailWindow.RoutineTransferMission != null)
+            {
+                var mission = _routineTransferDetailWindow.RoutineTransferMission;
+
+                if (HighLogic.CurrentGame.Mode == Game.Modes.CAREER)
+                {
+                    Funding.Instance.AddFunds(mission.Price, TransactionReasons.VesselRollout);
+                }
+
+                mission.UnorderRoutineMission();
+
+                _routineTransferMissions = null;
+            }
+        }
+
+        public void TransferArrivalPortSelection(uint dockingPortFlightId, IWindow parent = null)
+        {
+            CancelDockingPortSelection();
+            _dockingPortSelectionWindow = new DockingPortSelectionWindow(this, dockingPortFlightId);
+            WindowManager.Open(_dockingPortSelectionWindow, parent: parent);
+
+            List<RegisteredDockingPort> registeredDockingPorts = new List<RegisteredDockingPort>();
+            foreach (RegisteredDockingPort dockingPort in RmmScenario.Instance.GetRegisteredDockingPortsList())
+            {
+                bool onActiveVessel = false;
+                foreach (Part part in FlightGlobals.ActiveVessel.parts)
+                {
+                    if (part.flightID == dockingPort.flightId)
+                    {
+                        onActiveVessel = true;
+                        break;
+                    }
+                }
+                if (!onActiveVessel)
+                {
+                    registeredDockingPorts.Add(dockingPort);
+                }
+            }
+            _dockingPortSelectionWindow.DockingPorts = registeredDockingPorts;
+        }
+
+        public void SetTransferArrivalPortSelection(uint dockingPortFlightId)
+        {
+            if (_routineTransferDetailWindow != null)
+            {
+                if (_routineTransferDetailWindow.RoutineTransferMission != null)
+                {
+                    _routineTransferDetailWindow.RoutineTransferMission.flightIdArrivalDockPart = dockingPortFlightId;
+                }
+            }
+        }
+
+        #endregion Routine Transfer Detail
+
+
         #region Crew Selection
 
         private static CrewSelectionWindow _crewSelectionWindow = null;
@@ -917,6 +1270,13 @@ namespace CommercialOfferings
                     _routineDetailWindow.RoutineArrivalMission.flightIdArrivalDockPart = dockingPortFlightId;
                 }
             }
+            if (_routineTransferDetailWindow != null)
+            {
+                if (_routineTransferDetailWindow.RoutineTransferMission != null)
+                {
+                    _routineTransferDetailWindow.RoutineTransferMission.flightIdArrivalDockPart = dockingPortFlightId;
+                }
+            }
         }
 
         #endregion Docking Port Selection
@@ -950,6 +1310,11 @@ namespace CommercialOfferings
             {
                 _orderedMissionsWindow.RoutineRetrievalMissions = _routineRetrievalMissions;
             }
+            if (_routineTransferMissions != null &&
+                (_orderedMissionsWindow.RoutineTransferMissions == null || _orderedMissionsWindow.RoutineTransferMissions.Count != _routineTransferMissions.Count))
+            {
+                _orderedMissionsWindow.RoutineTransferMissions = _routineTransferMissions;
+            }
         }
 
         public void CancelOrderedMissions()
@@ -970,6 +1335,7 @@ namespace CommercialOfferings
             _orderedMissionsWindow.RoutineArrivalMissions = _routineArrivalMissions;
             _orderedMissionsWindow.RoutineDepartureMissions = _routineDepartureMissions;
             _orderedMissionsWindow.RoutineRetrievalMissions = _routineRetrievalMissions;
+            _orderedMissionsWindow.RoutineTransferMissions = _routineTransferMissions;
         }
 
         public void SetOrderedMissions(uint dockingPortFlightId)
@@ -1047,6 +1413,28 @@ namespace CommercialOfferings
                 RoutineRetrievalMission routineRetrievalMission = RoutineRetrievalMission.AssembleRoutineMission<RoutineRetrievalMission>(orderId, _missions);
                 if (routineRetrievalMission == null) { continue; }
                 _routineRetrievalMissions.Add(routineRetrievalMission);
+            }
+        }
+
+        private void LoadRoutineTransferMissions()
+        {
+            if (_missions == null) { return; }
+
+            if (_routineTransferMissions == null)
+            {
+                _routineTransferMissions = new List<RoutineTransferMission>();
+            }
+            else
+            {
+                _routineTransferMissions.Clear();
+            }
+
+            List<string> orders = RmmScenario.Instance.GetOrdersOfType(40);
+            foreach (string orderId in orders)
+            {
+                RoutineTransferMission routineTransferMission = RoutineMission.AssembleRoutineMission<RoutineTransferMission>(orderId, _missions);
+                if (routineTransferMission == null) { continue; }
+                _routineTransferMissions.Add(routineTransferMission);
             }
         }
 

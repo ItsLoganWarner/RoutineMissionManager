@@ -223,6 +223,11 @@ namespace CommercialOfferings
             _trackingControl.CreateRetrievalTracking(dockingPort);
         }
 
+        public void CreateTransferTracking(Part dockingPort)
+        {
+            _trackingControl.CreateTransferTracking(dockingPort);
+        }
+
         public void RegistrationVisible()
         {
             RmmDockingPortModule.AddToVessel(FlightGlobals.ActiveVessel);
@@ -238,6 +243,12 @@ namespace CommercialOfferings
         {
             RmmDockingPortModule.AddToVessel(FlightGlobals.ActiveVessel);
             RmmDockingPortModule.SetEnableRetrievalTracking(FlightGlobals.ActiveVessel, true);
+        }
+
+        public void EnableTransferTracking()
+        {
+            RmmDockingPortModule.AddToVessel(FlightGlobals.ActiveVessel);
+            RmmDockingPortModule.SetEnableTransferTracking(FlightGlobals.ActiveVessel, true);
         }
 
         public void EnableDockingPortRegistration()
@@ -347,6 +358,7 @@ namespace CommercialOfferings
                 _menuWindow.RoutineArrivalEnabled = true;
                 _menuWindow.RoutineDepartureEnabled = true;
                 _menuWindow.RoutineRetrievalEnabled = true;
+                _menuWindow.RoutineTransferEnabled = true;
                 _menuWindow.RegisterDockingPortsEnabled = true;
             }
             else
@@ -354,6 +366,7 @@ namespace CommercialOfferings
                 _menuWindow.RoutineArrivalEnabled = false;
                 _menuWindow.RoutineDepartureEnabled = false;
                 _menuWindow.RoutineRetrievalEnabled = false;
+                _menuWindow.RoutineTransferEnabled = false;
             }
         }
 
@@ -383,6 +396,7 @@ namespace CommercialOfferings
             {
                 EnableDepartureTracking();
                 EnableRetrievalTracking();
+                EnableTransferTracking();
             }
         }
 
@@ -416,6 +430,15 @@ namespace CommercialOfferings
             if (FlightGlobals.ActiveVessel.situation == Vessel.Situations.ORBITING)
             {
                 _routineControl.RoutineRetrievalOverview(_menuWindow);
+            }
+        }
+
+        public void RoutineTransferOption()
+        {
+            if (!RmmUtil.AllowedBody(FlightGlobals.ActiveVessel.mainBody.name)) { return; }
+            if (FlightGlobals.ActiveVessel.situation == Vessel.Situations.ORBITING)
+            {
+                _routineControl.RoutineTransferOverview(_menuWindow);
             }
         }
 

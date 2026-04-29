@@ -15,6 +15,7 @@ namespace CommercialOfferings.Gui
         public List<RoutineArrivalMission> RoutineArrivalMissions = null;
         public List<RoutineDepartureMission> RoutineDepartureMissions = null;
         public List<RoutineRetrievalMission> RoutineRetrievalMissions = null;
+        public List<RoutineTransferMission> RoutineTransferMissions = null;
 
         public OrderedMissionsWindow(RoutineControl routineControl) : base("Ordered Missions", new Rect(), 400)
         {
@@ -80,6 +81,22 @@ namespace CommercialOfferings.Gui
                     if (GUILayout.Button(">", RmmStyle.Instance.ButtonStyle, GUILayout.Width(20), GUILayout.Height(20)))
                     {
                         _routineControl.RoutineRetrievalDetail(routineRetrievalMission, this);
+                    }
+                    GUILayout.EndHorizontal();
+                }
+            }
+
+            if (RoutineTransferMissions != null)
+            {
+                foreach (RoutineTransferMission routineTransferMission in RoutineTransferMissions)
+                {
+                    GUILayout.BeginHorizontal();
+                    GUILayout.Label(routineTransferMission.OrderId, RmmStyle.Instance.LabelStyle, GUILayout.Width(100));
+                    GUILayout.Label(routineTransferMission.Name, RmmStyle.Instance.LabelStyle, GUILayout.Width(140));
+                    GUILayout.Label(RmmUtil.TimeEtaString(routineTransferMission.ArrivalTime - Planetarium.GetUniversalTime()), RmmStyle.Instance.LabelStyle, GUILayout.Width(90));
+                    if (GUILayout.Button(">", RmmStyle.Instance.ButtonStyle, GUILayout.Width(20), GUILayout.Height(20)))
+                    {
+                        _routineControl.RoutineTransferDetail(routineTransferMission, this);
                     }
                     GUILayout.EndHorizontal();
                 }

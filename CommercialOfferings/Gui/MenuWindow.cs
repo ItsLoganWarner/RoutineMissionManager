@@ -14,6 +14,7 @@ namespace CommercialOfferings.Gui
         public bool RoutineArrivalEnabled = false;
         public bool RoutineDepartureEnabled = false;
         public bool RoutineRetrievalEnabled = false;
+        public bool RoutineTransferEnabled = false;
         public bool RegisterDockingPortsEnabled = false;
 
 
@@ -78,6 +79,16 @@ namespace CommercialOfferings.Gui
                 if (GUILayout.Button("Order Retrieval", RmmStyle.Instance.ButtonStyle, GUILayout.Width(200), GUILayout.Height(22)))
                 {
                     _rmmMonoBehaviour.RoutineRetrievalOption();
+                }
+                GUILayout.EndHorizontal();
+            }
+
+            if (RoutineTransferEnabled)
+            {
+                GUILayout.BeginHorizontal();
+                if (GUILayout.Button("Order Transfer", RmmStyle.Instance.ButtonStyle, GUILayout.Width(200), GUILayout.Height(22)))
+                {
+                    _rmmMonoBehaviour.RoutineTransferOption();
                 }
                 GUILayout.EndHorizontal();
             }
